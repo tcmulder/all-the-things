@@ -9,11 +9,18 @@ window.addEventListener( 'DOMContentLoaded', function () {
 
 	const input = menu.querySelector( '.all-the-things-menu__input' );
 	const list = menu.querySelector( '.all-the-things-menu__list' );
-	const options = Array.from(
-		list.querySelectorAll( '.all-the-things-menu__option' ),
-	);
+	const config =
+		typeof window.aquaAllTheThings === 'object' && window.aquaAllTheThings
+			? window.aquaAllTheThings
+			: {};
+	const restUrl = config.restUrl || '';
+	const loadingLabel = config.loading || 'Loading...';
+	const noThingsLabel = config.noThings || 'No things.';
 
+	let options = [];
 	let activeOption = null;
+	let hasLoaded = false;
+	let fetchGeneration = 0;
 
 	/**
 	 * Whether the listbox is open.
@@ -25,32 +32,180 @@ window.addEventListener( 'DOMContentLoaded', function () {
 	}
 
 	/**
-	 * Visible (unfiltered) options.
+	 * Refresh the local options cache from the DOM.
+	 */
+	function refreshOptions() {
+		options = Array.from(
+			list.querySelectorAll( '.all-the-things-menu__option' )
+		);
+	}
+
+	/**
+	 * Whether an option can be activated / navigated to.
+	 *
+	 * @param {HTMLElement} option Option element.
+	 * @return {boolean}
+	 */
+	function isSelectable( option ) {
+		return (
+			option &&
+			option.querySelector( 'a[href]' ) &&
+			! option.hasAttribute( 'hidden' ) &&
+			option.getAttribute( 'aria-disabled' ) !== 'true'
+		);
+	}
+
+	/**
+	 * Visible selectable options.
 	 *
 	 * @return {HTMLElement[]}
 	 */
 	function visibleOptions() {
-		return options.filter( function ( option ) {
-			return ! option.hasAttribute( 'hidden' );
-		} );
+		return options.filter( isSelectable );
 	}
 
 	/**
-	 * Open a pattern URL.
+	 * Same-origin pattern URL with hide-things query arg.
 	 *
-	 * @param {HTMLElement} option Option element.
-	 * @param {boolean}     newTab Open in a new tab.
+	 * @param {string} url Pattern link from REST.
+	 * @return {string}
 	 */
-	function openOption( option, newTab ) {
-		const url = option && option.getAttribute( 'data-url' );
-		if ( ! url ) {
+	function withHideThings( url ) {
+		try {
+			const parsed = new URL( url, window.location.origin );
+			if ( parsed.origin !== window.location.origin ) {
+				return '';
+			}
+			parsed.searchParams.set( 'hide-things', '' );
+			return parsed.toString();
+		} catch ( e ) {
+			return '';
+		}
+	}
+
+	/**
+	 * Strip tags from a rendered title string.
+	 *
+	 * @param {string} html Possibly HTML title.
+	 * @return {string}
+	 */
+	function plainTitle( html ) {
+		return String( html || '' ).replace( /<[^>]+>/g, '' );
+	}
+
+	/**
+	 * Render a non-interactive status row (Loading... / No things.).
+	 *
+	 * @param {string} label Status text.
+	 * @param {string} id    Element id suffix.
+	 */
+	function renderStatus( label, id ) {
+		list.innerHTML = '';
+		const item = document.createElement( 'li' );
+		item.setAttribute( 'role', 'option' );
+		item.className =
+			'all-the-things-menu__option all-the-things-menu__option--status';
+		item.id = 'all-the-things-option-' + id;
+		item.setAttribute( 'aria-selected', 'false' );
+		item.setAttribute( 'aria-disabled', 'true' );
+		item.textContent = label;
+		list.appendChild( item );
+		refreshOptions();
+		clearActive();
+	}
+
+	/**
+	 * Render pattern options from REST records.
+	 *
+	 * @param {Array} patterns REST collection items.
+	 */
+	function renderPatterns( patterns ) {
+		list.innerHTML = '';
+		patterns.forEach( function ( pattern ) {
+			const id = pattern.id;
+			const title =
+				( pattern.title && pattern.title.rendered
+					? plainTitle( pattern.title.rendered )
+					: '' ) || String( id );
+			const link = pattern.link ? withHideThings( pattern.link ) : '';
+			if ( ! link ) {
+				return;
+			}
+			const item = document.createElement( 'li' );
+			item.setAttribute( 'role', 'option' );
+			item.className = 'all-the-things-menu__option';
+			item.id = 'all-the-things-option-' + id;
+			item.setAttribute( 'aria-selected', 'false' );
+
+			const anchor = document.createElement( 'a' );
+			anchor.href = link;
+			anchor.textContent = title;
+			item.appendChild( anchor );
+
+			list.appendChild( item );
+		} );
+		refreshOptions();
+		if ( ! options.length ) {
+			renderStatus( noThingsLabel, 'empty' );
 			return;
 		}
-		if ( newTab ) {
-			window.open( url, '_blank' );
-		} else {
-			window.location.href = url;
+		filterOptions();
+	}
+
+	/**
+	 * Fetch patterns from the REST API and update the list.
+	 *
+	 * @param {boolean} showLoading When true, replace list with Loading... first.
+	 * @return {Promise<void>}
+	 */
+	function fetchPatterns( showLoading ) {
+		if ( ! restUrl ) {
+			renderStatus( noThingsLabel, 'empty' );
+			return Promise.resolve();
 		}
+
+		const generation = ++fetchGeneration;
+		if ( showLoading ) {
+			renderStatus( loadingLabel, 'loading' );
+		}
+
+		const endpoint = new URL( restUrl, window.location.origin );
+		endpoint.searchParams.set( 'per_page', '999' );
+		endpoint.searchParams.set( 'orderby', 'title' );
+		endpoint.searchParams.set( 'order', 'asc' );
+		endpoint.searchParams.set( '_fields', 'id,title,link' );
+
+		return fetch( endpoint.toString(), {
+			credentials: 'same-origin',
+			headers: {
+				Accept: 'application/json',
+			},
+		} )
+			.then( function ( response ) {
+				if ( ! response.ok ) {
+					throw new Error( 'REST request failed' );
+				}
+				return response.json();
+			} )
+			.then( function ( data ) {
+				if ( generation !== fetchGeneration ) {
+					return;
+				}
+				hasLoaded = true;
+				const patterns = Array.isArray( data ) ? data : [];
+				if ( ! patterns.length ) {
+					renderStatus( noThingsLabel, 'empty' );
+					return;
+				}
+				renderPatterns( patterns );
+			} )
+			.catch( function () {
+				if ( generation !== fetchGeneration ) {
+					return;
+				}
+				hasLoaded = true;
+				renderStatus( noThingsLabel, 'empty' );
+			} );
 	}
 
 	/**
@@ -72,7 +227,7 @@ window.addEventListener( 'DOMContentLoaded', function () {
 	 */
 	function setActiveOption( option ) {
 		clearActive();
-		if ( ! option || option.hasAttribute( 'hidden' ) ) {
+		if ( ! isSelectable( option ) ) {
 			return;
 		}
 		activeOption = option;
@@ -104,11 +259,22 @@ window.addEventListener( 'DOMContentLoaded', function () {
 	}
 
 	/**
-	 * Open the listbox.
+	 * Open the listbox and ensure patterns are loading / refreshing.
+	 * Fetch only when transitioning from closed → open (not on each keystroke).
 	 */
 	function openList() {
+		const wasClosed = ! isOpen();
 		list.hidden = false;
 		input.setAttribute( 'aria-expanded', 'true' );
+		if ( ! wasClosed ) {
+			return;
+		}
+		if ( ! hasLoaded ) {
+			fetchPatterns( true );
+		} else {
+			// Show cached list, then refresh in the background.
+			fetchPatterns( false );
+		}
 	}
 
 	/**
@@ -126,6 +292,10 @@ window.addEventListener( 'DOMContentLoaded', function () {
 	function filterOptions() {
 		const query = input.value.trim().toLowerCase();
 		options.forEach( function ( option ) {
+			if ( option.getAttribute( 'aria-disabled' ) === 'true' ) {
+				option.toggleAttribute( 'hidden', false );
+				return;
+			}
 			const label = option.textContent.toLowerCase();
 			const match = ! query || label.includes( query );
 			option.toggleAttribute( 'hidden', ! match );
@@ -139,12 +309,14 @@ window.addEventListener( 'DOMContentLoaded', function () {
 
 		if ( query ) {
 			setActiveOption( visible[ 0 ] );
-		} else if ( activeOption && ! activeOption.hasAttribute( 'hidden' ) ) {
+		} else if ( activeOption && isSelectable( activeOption ) ) {
 			setActiveOption( activeOption );
 		} else {
 			clearActive();
 		}
 	}
+
+	refreshOptions();
 
 	input.addEventListener( 'focus', function () {
 		// Archive (and similar) can set data-silent-focus before .focus() to
@@ -168,8 +340,6 @@ window.addEventListener( 'DOMContentLoaded', function () {
 	} );
 
 	input.addEventListener( 'keydown', function ( e ) {
-		const newTab = e.metaKey || e.ctrlKey;
-
 		if ( e.key === 'ArrowDown' ) {
 			e.preventDefault();
 			openList();
@@ -185,9 +355,17 @@ window.addEventListener( 'DOMContentLoaded', function () {
 		}
 
 		if ( e.key === 'Enter' ) {
-			if ( activeOption && ! activeOption.hasAttribute( 'hidden' ) ) {
-				e.preventDefault();
-				openOption( activeOption, newTab );
+			const link =
+				activeOption && activeOption.querySelector( 'a[href]' );
+			if ( ! link ) {
+				return;
+			}
+			e.preventDefault();
+			// Modifiers don't apply to programmatic click(); open a tab ourselves.
+			if ( e.metaKey || e.ctrlKey ) {
+				window.open( link.href, '_blank' );
+			} else {
+				link.click();
 			}
 			return;
 		}
@@ -203,15 +381,6 @@ window.addEventListener( 'DOMContentLoaded', function () {
 				input.blur();
 			}
 		}
-	} );
-
-	list.addEventListener( 'click', function ( e ) {
-		const option = e.target.closest( '.all-the-things-menu__option' );
-		if ( ! option || option.hasAttribute( 'hidden' ) ) {
-			return;
-		}
-		e.preventDefault();
-		openOption( option, e.metaKey || e.ctrlKey );
 	} );
 
 	document.addEventListener( 'mousedown', function ( e ) {

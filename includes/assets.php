@@ -22,6 +22,15 @@ function aqua_patterns_register_scripts() {
 		// enqueue global scripts (mostly for the menu)
 		wp_enqueue_style( 'aqua-all-the-things-style', AQUA_PATTERNS_PLUGIN_URI . 'assets/all-the-things.css', null, AQUA_PATTERNS_VERSION, 'all' );
 		wp_enqueue_script( 'aqua-all-the-things-script', AQUA_PATTERNS_PLUGIN_URI . 'assets/all-the-things.js', null, AQUA_PATTERNS_VERSION, 'true' );
+		wp_localize_script(
+			'aqua-all-the-things-script',
+			'aquaAllTheThings',
+			array(
+				'restUrl'  => esc_url_raw( rest_url( 'wp/v2/all-the-things' ) ),
+				'loading'  => __( 'Loading...', 'aqua-pattern-library' ),
+				'noThings' => __( 'No things.', 'aqua-pattern-library' ),
+			)
+		);
 
 		// enqueue archive page scripts
 		if ( is_post_type_archive( 'all-the-things' ) ) {

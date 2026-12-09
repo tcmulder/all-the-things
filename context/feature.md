@@ -4,7 +4,7 @@ Persistent pointer to the in-progress feature spec and a log of completed ones.
 
 ## Current
 
-Nothing
+`context/specs/spec-fix-rest-api-localhost-version.md (status: ⊗ plan ○ implement ○ review ○ complete)`
 
 ## Completed
 

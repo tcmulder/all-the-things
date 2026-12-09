@@ -65,7 +65,9 @@ window.addEventListener( 'DOMContentLoaded', function () {
 	}
 
 	/**
-	 * Same-origin pattern URL with hide-things query arg.
+	 * Pattern URL on the current browsing host with hide-things query arg.
+	 * Rebases REST absolute links (canonical site host) onto window.location
+	 * so BrowserSync / localhost proxies still work; keeps subdirectory paths.
 	 *
 	 * @param {string} url Pattern link from REST.
 	 * @return {string}
@@ -73,11 +75,12 @@ window.addEventListener( 'DOMContentLoaded', function () {
 	function withHideThings( url ) {
 		try {
 			const parsed = new URL( url, window.location.origin );
-			if ( parsed.origin !== window.location.origin ) {
-				return '';
-			}
-			parsed.searchParams.set( 'hide-things', '' );
-			return parsed.toString();
+			const local = new URL(
+				parsed.pathname + parsed.search + parsed.hash,
+				window.location.origin
+			);
+			local.searchParams.set( 'hide-things', '' );
+			return local.toString();
 		} catch ( e ) {
 			return '';
 		}

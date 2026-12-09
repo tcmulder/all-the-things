@@ -19,8 +19,6 @@ if ( ! defined( 'ABSPATH' ) ) {
  */
 function aqua_patterns_show() {
 
-	$page_id = get_the_id();
-
 	// Combobox shell only — pattern options load via REST on activation.
 	$patterns_label = __( 'Patterns', 'aqua-pattern-library' );
 	$loading_label  = __( 'Loading...', 'aqua-pattern-library' );
@@ -33,14 +31,21 @@ function aqua_patterns_show() {
 		esc_html( $loading_label )
 	);
 
-	// Store edit URL reversed so BrowserSync (etc.) cannot rewrite the host in the HTML source.
-	// Inline script un-reverses into href immediately so the link is a real URL for cmd+click, drag, and copy.
-	$edit_url_rev = strrev( admin_url( '/post.php?post=' . $page_id . '&action=edit' ) );
-	$link_edit    = sprintf(
-		'<a class="all-the-things-edit" data-href-rev="%1$s">✎ %2$s</a><script>(function (el) { var r = el && el.getAttribute("data-href-rev"); if (r) { el.href = r.split("").reverse().join(""); } })(document.currentScript.previousElementSibling);</script>',
-		esc_attr( $edit_url_rev ),
-		esc_html__( 'Edit', 'aqua-pattern-library' )
-	);
+	// Edit only on singular views — get_the_id() in wp_footer is unreliable on archives/home.
+	$link_edit = '';
+	if ( is_singular() ) {
+		$page_id = get_queried_object_id();
+		if ( $page_id ) {
+			// Store edit URL reversed so BrowserSync (etc.) cannot rewrite the host in the HTML source.
+			// Inline script un-reverses into href immediately so the link is a real URL for cmd+click, drag, and copy.
+			$edit_url_rev = strrev( admin_url( '/post.php?post=' . $page_id . '&action=edit' ) );
+			$link_edit    = sprintf(
+				'<a class="all-the-things-edit" data-href-rev="%1$s">✎ %2$s</a><script>(function (el) { var r = el && el.getAttribute("data-href-rev"); if (r) { el.href = r.split("").reverse().join(""); } })(document.currentScript.previousElementSibling);</script>',
+				esc_attr( $edit_url_rev ),
+				esc_html__( 'Edit', 'aqua-pattern-library' )
+			);
+		}
+	}
 
 	// add link to all of the things.
 	$link_all_the_things = sprintf(

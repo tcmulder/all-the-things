@@ -26,7 +26,7 @@ function aqua_patterns_register_scripts() {
 			'aqua-all-the-things-script',
 			'aquaAllTheThings',
 			array(
-				'restUrl'  => esc_url_raw( rest_url( 'wp/v2/all-the-things' ) ),
+				'restUrl'  => esc_url_raw( wp_make_link_relative( rest_url( 'wp/v2/all-the-things' ) ) ),
 				'loading'  => __( 'Loading...', 'aqua-pattern-library' ),
 				'noThings' => __( 'No things.', 'aqua-pattern-library' ),
 			)

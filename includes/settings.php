@@ -13,16 +13,6 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * Get the current site host for domain-scoped options.
- *
- * @return string
- */
-function aqua_patterns_get_current_host() {
-	$host = wp_parse_url( home_url(), PHP_URL_HOST );
-	return is_string( $host ) ? $host : '';
-}
-
-/**
  * Add settings page under Settings.
  */
 function aqua_patterns_add_settings_page() {
@@ -53,37 +43,79 @@ function aqua_patterns_register_settings() {
 add_action( 'admin_init', 'aqua_patterns_register_settings' );
 
 /**
- * Sanitize and merge the per-domain public access flag.
+ * Sanitize and merge per-domain Pattern Access and Menu Visibility.
  *
- * @param mixed $input Raw submitted value (unused; checkbox is a separate field).
+ * Settings form posts radios separately; non-form updates (e.g. WP-CLI) pass
+ * the full option array as $input.
+ *
+ * @param mixed $input Raw option value from update_option / register_setting.
  * @return array
  */
 function aqua_patterns_sanitize_for_domain( $input ) {
-	unset( $input );
+	$existing = get_option( 'all_the_things_for_domain', false );
+
+	if ( ! current_user_can( 'manage_options' ) ) {
+		return is_array( $existing ) ? $existing : array();
+	}
+
+	$nonce = isset( $_POST['_wpnonce'] )
+		? sanitize_text_field( wp_unslash( $_POST['_wpnonce'] ) )
+		: '';
+
+	// Settings form (settings_fields nonce). Otherwise normalize $input (e.g. WP-CLI).
+	if ( ! wp_verify_nonce( $nonce, 'all_the_things_settings-options' ) ) {
+		if ( ! is_array( $input ) ) {
+			return is_array( $existing ) ? $existing : array();
+		}
+
+		$normalized = array();
+		foreach ( $input as $host_key => $stored ) {
+			if ( ! is_string( $host_key ) || '' === $host_key ) {
+				continue;
+			}
+			$normalized[ $host_key ] = aqua_patterns_normalize_domain_settings( $stored );
+		}
+
+		return $normalized;
+	}
 
 	$host     = aqua_patterns_get_current_host();
-	$existing = get_option( 'all_the_things_for_domain', false );
-	$enabled  = isset( $_POST['all_the_things_public_access'] )
-		&& '1' === sanitize_text_field( wp_unslash( $_POST['all_the_things_public_access'] ) );
+	$defaults = aqua_patterns_default_domain_settings();
+
+	$access = isset( $_POST['all_the_things_pattern_access'] )
+		? sanitize_text_field( wp_unslash( $_POST['all_the_things_pattern_access'] ) )
+		: $defaults['access'];
+	$menu   = isset( $_POST['all_the_things_menu_visibility'] )
+		? sanitize_text_field( wp_unslash( $_POST['all_the_things_menu_visibility'] ) )
+		: $defaults['menu'];
+
+	$settings = aqua_patterns_normalize_domain_settings(
+		array(
+			'access' => $access,
+			'menu'   => $menu,
+		)
+	);
 
 	if ( '' === $host ) {
 		return is_array( $existing ) ? $existing : array();
 	}
 
-	// No option yet and still disabled: skip writing to the database.
-	if ( false === $existing && ! $enabled ) {
+	$is_default = ( $settings['access'] === $defaults['access'] && $settings['menu'] === $defaults['menu'] );
+
+	// No option yet and still at defaults: skip writing to the database.
+	if ( false === $existing && $is_default ) {
 		add_filter( 'pre_update_option_all_the_things_for_domain', 'aqua_patterns_skip_option_update', 10, 2 );
 		return array();
 	}
 
 	$domains          = is_array( $existing ) ? $existing : array();
-	$domains[ $host ] = $enabled;
+	$domains[ $host ] = $settings;
 
 	return $domains;
 }
 
 /**
- * Prevent creating all_the_things_for_domain when still at default (disabled).
+ * Prevent creating all_the_things_for_domain when still at default.
  *
  * @param mixed $value     New value.
  * @param mixed $old_value Old value.
@@ -103,33 +135,82 @@ function aqua_patterns_render_settings_page() {
 		return;
 	}
 
-	$host    = aqua_patterns_get_current_host();
-	$domains = get_option( 'all_the_things_for_domain', array() );
-	$enabled = is_array( $domains ) && $host && ! empty( $domains[ $host ] );
+	$settings = aqua_patterns_get_domain_settings();
 	?>
 	<div class="wrap">
 		<h1><?php echo esc_html( get_admin_page_title() ); ?></h1>
 		<form action="options.php" method="post">
 			<?php settings_fields( 'all_the_things_settings' ); ?>
-			<table class="form-table" role="presentation">
-				<tr>
-					<th scope="row">
-						<?php esc_html_e( 'Public access', 'aqua-pattern-library' ); ?>
-					</th>
-					<td>
-						<label for="all_the_things_public_access">
-							<input
-								type="checkbox"
-								id="all_the_things_public_access"
-								name="all_the_things_public_access"
-								value="1"
-								<?php checked( $enabled ); ?>
-							/>
-							<?php esc_html_e( 'Enable public access to patterns for this domain', 'aqua-pattern-library' ); ?>
-						</label>
-					</td>
-				</tr>
-			</table>
+
+			<h2><?php esc_html_e( 'Pattern Access for This Domain', 'aqua-pattern-library' ); ?></h2>
+			<fieldset>
+				<legend class="screen-reader-text">
+					<?php esc_html_e( 'Pattern Access for This Domain', 'aqua-pattern-library' ); ?>
+				</legend>
+				<p>
+					<label>
+						<input
+							type="radio"
+							name="all_the_things_pattern_access"
+							value="restrict"
+							<?php checked( $settings['access'], 'restrict' ); ?>
+						/>
+						<?php esc_html_e( 'Restrict all access to patterns', 'aqua-pattern-library' ); ?>
+					</label>
+				</p>
+				<p>
+					<label>
+						<input
+							type="radio"
+							name="all_the_things_pattern_access"
+							value="logged_in"
+							<?php checked( $settings['access'], 'logged_in' ); ?>
+						/>
+						<?php esc_html_e( 'Enable pattern access for logged-in users only', 'aqua-pattern-library' ); ?>
+					</label>
+				</p>
+				<p>
+					<label>
+						<input
+							type="radio"
+							name="all_the_things_pattern_access"
+							value="public"
+							<?php checked( $settings['access'], 'public' ); ?>
+						/>
+						<?php esc_html_e( 'Enable public pattern access for all site visitors', 'aqua-pattern-library' ); ?>
+					</label>
+				</p>
+			</fieldset>
+
+			<h2><?php esc_html_e( 'Menu Visibility for This Domain', 'aqua-pattern-library' ); ?></h2>
+			<fieldset>
+				<legend class="screen-reader-text">
+					<?php esc_html_e( 'Menu Visibility for This Domain', 'aqua-pattern-library' ); ?>
+				</legend>
+				<p>
+					<label>
+						<input
+							type="radio"
+							name="all_the_things_menu_visibility"
+							value="hide"
+							<?php checked( $settings['menu'], 'hide' ); ?>
+						/>
+						<?php esc_html_e( 'Hide the pattern menu', 'aqua-pattern-library' ); ?>
+					</label>
+				</p>
+				<p>
+					<label>
+						<input
+							type="radio"
+							name="all_the_things_menu_visibility"
+							value="show"
+							<?php checked( $settings['menu'], 'show' ); ?>
+						/>
+						<?php esc_html_e( 'Show the pattern menu to visitors who can view patterns', 'aqua-pattern-library' ); ?>
+					</label>
+				</p>
+			</fieldset>
+
 			<input type="hidden" name="all_the_things_for_domain" value="1" />
 			<?php submit_button(); ?>
 		</form>

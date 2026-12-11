@@ -35,7 +35,7 @@ function aqua_patterns_show() {
 	$link_edit = '';
 	if ( is_singular() ) {
 		$page_id = get_queried_object_id();
-		if ( $page_id ) {
+		if ( $page_id && current_user_can( 'edit_post', $page_id ) ) {
 			// Store edit URL reversed so BrowserSync (etc.) cannot rewrite the host in the HTML source.
 			// Inline script un-reverses into href immediately so the link is a real URL for cmd+click, drag, and copy.
 			$edit_url_rev = strrev( admin_url( '/post.php?post=' . $page_id . '&action=edit' ) );
@@ -70,7 +70,7 @@ function aqua_patterns_show() {
  * Show the page list in the footer.
  */
 function aqua_patterns_page_list_in_footer() {
-	if ( aqua_patterns_is_allowed_server() && ! isset( $_GET['iframe-things'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only display flag.
+	if ( aqua_patterns_should_show_menu() && ! isset( $_GET['iframe-things'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only display flag.
 		echo aqua_patterns_show(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Markup is escaped inside aqua_patterns_show().
 	}
 }

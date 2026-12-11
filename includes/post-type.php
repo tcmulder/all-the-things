@@ -77,6 +77,9 @@ function aqua_patterns_create_all_the_things() {
 			'hierarchical'  => true,
 			'menu_position' => 100, // bottom-ish
 			'show_in_rest'  => true,
+			'rewrite'       => array(
+				'with_front' => false,
+			),
 			'supports'      => array(
 				'editor',
 				'custom-fields',

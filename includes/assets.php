@@ -17,25 +17,25 @@ if ( ! defined( 'ABSPATH' ) ) {
  */
 function aqua_patterns_register_scripts() {
 
-	// if we're on an authorized server and not within an archive iframe
-	if ( aqua_patterns_is_allowed_server() && ! isset( $_GET['iframe-things'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only display flag.
-		// enqueue global scripts (mostly for the menu)
-		wp_enqueue_style( 'aqua-all-the-things-style', AQUA_PATTERNS_PLUGIN_URI . 'assets/all-the-things.css', null, AQUA_PATTERNS_VERSION, 'all' );
-		wp_enqueue_script( 'aqua-all-the-things-script', AQUA_PATTERNS_PLUGIN_URI . 'assets/all-the-things.js', null, AQUA_PATTERNS_VERSION, 'true' );
-		wp_localize_script(
-			'aqua-all-the-things-script',
-			'aquaAllTheThings',
-			array(
-				'restUrl'  => esc_url_raw( wp_make_link_relative( rest_url( 'wp/v2/all-the-things' ) ) ),
-				'loading'  => __( 'Loading...', 'aqua-pattern-library' ),
-				'noThings' => __( 'No things.', 'aqua-pattern-library' ),
-			)
-		);
+	// Menu and archive assets when the visitor may see them (not inside an archive iframe).
+	if ( ! isset( $_GET['iframe-things'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only display flag.
+		if ( aqua_patterns_should_show_menu() ) {
+			wp_enqueue_style( 'aqua-all-the-things-style', AQUA_PATTERNS_PLUGIN_URI . 'assets/all-the-things.css', array(), AQUA_PATTERNS_VERSION, 'all' );
+			wp_enqueue_script( 'aqua-all-the-things-script', AQUA_PATTERNS_PLUGIN_URI . 'assets/all-the-things.js', array(), AQUA_PATTERNS_VERSION, true );
+			wp_localize_script(
+				'aqua-all-the-things-script',
+				'aquaAllTheThings',
+				array(
+					'restUrl'  => esc_url_raw( wp_make_link_relative( rest_url( 'wp/v2/all-the-things' ) ) ),
+					'loading'  => __( 'Loading...', 'aqua-pattern-library' ),
+					'noThings' => __( 'No things.', 'aqua-pattern-library' ),
+				)
+			);
+		}
 
-		// enqueue archive page scripts
-		if ( is_post_type_archive( 'all-the-things' ) ) {
-			wp_enqueue_style( 'aqua-all-the-things-archive-style', AQUA_PATTERNS_PLUGIN_URI . 'assets/all-the-things-archive.css', null, AQUA_PATTERNS_VERSION, 'all' );
-			wp_enqueue_script( 'aqua-all-the-things-archive-script', AQUA_PATTERNS_PLUGIN_URI . 'assets/all-the-things-archive.js', null, AQUA_PATTERNS_VERSION, 'true' );
+		if ( aqua_patterns_visitor_can_access_patterns() && is_post_type_archive( 'all-the-things' ) ) {
+			wp_enqueue_style( 'aqua-all-the-things-archive-style', AQUA_PATTERNS_PLUGIN_URI . 'assets/all-the-things-archive.css', array(), AQUA_PATTERNS_VERSION, 'all' );
+			wp_enqueue_script( 'aqua-all-the-things-archive-script', AQUA_PATTERNS_PLUGIN_URI . 'assets/all-the-things-archive.js', array(), AQUA_PATTERNS_VERSION, true );
 		}
 	}
 

@@ -95,6 +95,64 @@ function aqua_patterns_is_pattern_request() {
 }
 
 /**
+ * Normalize a stored per-user access override map.
+ *
+ * Shape: host => user ID => true.
+ *
+ * @param mixed $stored Raw option value.
+ * @return array<string, array<int, true>>
+ */
+function aqua_patterns_normalize_user_access_map( $stored ) {
+	$normalized = array();
+
+	if ( ! is_array( $stored ) ) {
+		return $normalized;
+	}
+
+	foreach ( $stored as $host_key => $users ) {
+		if ( ! is_string( $host_key ) || '' === $host_key || ! is_array( $users ) ) {
+			continue;
+		}
+
+		$host_users = array();
+		foreach ( $users as $user_id => $enabled ) {
+			$user_id = absint( $user_id );
+			if ( $user_id < 1 || ! $enabled ) {
+				continue;
+			}
+			$host_users[ $user_id ] = true;
+		}
+
+		if ( ! empty( $host_users ) ) {
+			$normalized[ $host_key ] = $host_users;
+		}
+	}
+
+	return $normalized;
+}
+
+/**
+ * Whether the current logged-in user has a pattern access override for this host.
+ *
+ * @return bool
+ */
+function aqua_patterns_current_user_has_access_override() {
+	if ( ! is_user_logged_in() ) {
+		return false;
+	}
+
+	$host = aqua_patterns_get_current_host();
+	if ( '' === $host ) {
+		return false;
+	}
+
+	$user_id = get_current_user_id();
+	$map     = aqua_patterns_normalize_user_access_map( get_option( 'all_the_things_for_user', array() ) );
+
+	return ! empty( $map[ $host ][ $user_id ] );
+}
+
+/**
  * Whether the current visitor may view patterns on the front end.
  *
  * @return bool
@@ -103,6 +161,10 @@ function aqua_patterns_visitor_can_access_patterns() {
 	$settings = aqua_patterns_get_domain_settings();
 
 	if ( 'public' === $settings['access'] ) {
+		return true;
+	}
+
+	if ( aqua_patterns_current_user_has_access_override() ) {
 		return true;
 	}
 
@@ -145,7 +207,7 @@ function aqua_patterns_redirect_to_specific_page() {
 		return;
 	}
 
-	// Restrict-all: logged-in users get a forbidden response (not login, which can loop).
+	// Restrict-all (and no personal override): logged-in users get a forbidden response (not login, which can loop).
 	wp_die(
 		esc_html__( 'You do not have permission to view patterns on this domain.', 'aqua-pattern-library' ),
 		esc_html__( 'Forbidden', 'aqua-pattern-library' ),

@@ -14,6 +14,7 @@ window.addEventListener( 'DOMContentLoaded', function () {
 			? window.aquaAllTheThings
 			: {};
 	const restUrl = config.restUrl || '';
+	const nonce = config.nonce || '';
 	const loadingLabel = config.loading || 'Loading...';
 	const noThingsLabel = config.noThings || 'No things.';
 
@@ -178,11 +179,16 @@ window.addEventListener( 'DOMContentLoaded', function () {
 		endpoint.searchParams.set( 'order', 'asc' );
 		endpoint.searchParams.set( '_fields', 'id,title,link' );
 
+		const headers = {
+			Accept: 'application/json',
+		};
+		if ( nonce ) {
+			headers['X-WP-Nonce'] = nonce;
+		}
+
 		return fetch( endpoint.toString(), {
 			credentials: 'same-origin',
-			headers: {
-				Accept: 'application/json',
-			},
+			headers: headers,
 		} )
 			.then( function ( response ) {
 				if ( ! response.ok ) {

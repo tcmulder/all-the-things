@@ -27,6 +27,7 @@ function aqua_patterns_register_scripts() {
 				'aquaAllTheThings',
 				array(
 					'restUrl'  => esc_url_raw( wp_make_link_relative( rest_url( 'wp/v2/all-the-things' ) ) ),
+					'nonce'    => wp_create_nonce( 'wp_rest' ),
 					'loading'  => __( 'Loading...', 'aqua-pattern-library' ),
 					'noThings' => __( 'No things.', 'aqua-pattern-library' ),
 				)
@@ -39,7 +40,7 @@ function aqua_patterns_register_scripts() {
 		}
 	}
 
-	// if we're within an archive iframe then don't show the header/footer
+	// If we're within an archive iframe then don't show the header/footer.
 	if ( is_singular( 'all-the-things' ) && isset( $_GET['hide-things'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only display flag.
 		wp_register_style( 'aqua-hide-all-the-things', false, array(), AQUA_PATTERNS_VERSION );
 		wp_enqueue_style( 'aqua-hide-all-the-things' );

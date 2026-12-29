@@ -39,6 +39,16 @@ function aqua_patterns_register_settings() {
 			'default'           => array(),
 		)
 	);
+
+	register_setting(
+		'all_the_things_settings',
+		'all_the_things_for_user',
+		array(
+			'type'              => 'array',
+			'sanitize_callback' => 'aqua_patterns_sanitize_for_user',
+			'default'           => array(),
+		)
+	);
 }
 add_action( 'admin_init', 'aqua_patterns_register_settings' );
 
@@ -115,6 +125,62 @@ function aqua_patterns_sanitize_for_domain( $input ) {
 }
 
 /**
+ * Sanitize and merge per-user, per-domain pattern access overrides.
+ *
+ * Settings form posts the current user's checkbox; non-form updates (e.g. WP-CLI)
+ * pass the full option array as $input.
+ *
+ * @param mixed $input Raw option value from update_option / register_setting.
+ * @return array
+ */
+function aqua_patterns_sanitize_for_user( $input ) {
+	$existing = get_option( 'all_the_things_for_user', false );
+	$map      = aqua_patterns_normalize_user_access_map( $existing );
+
+	if ( ! current_user_can( 'manage_options' ) ) {
+		return $map;
+	}
+
+	$nonce = isset( $_POST['_wpnonce'] )
+		? sanitize_text_field( wp_unslash( $_POST['_wpnonce'] ) )
+		: '';
+
+	// Settings form (settings_fields nonce). Otherwise normalize $input (e.g. WP-CLI).
+	if ( ! wp_verify_nonce( $nonce, 'all_the_things_settings-options' ) ) {
+		if ( ! is_array( $input ) ) {
+			return $map;
+		}
+
+		return aqua_patterns_normalize_user_access_map( $input );
+	}
+
+	$host    = aqua_patterns_get_current_host();
+	$user_id = get_current_user_id();
+
+	if ( '' === $host || $user_id < 1 ) {
+		return $map;
+	}
+
+	// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Nonce verified above.
+	$enabled = isset( $_POST['all_the_things_user_access_override'] )
+		&& '1' === sanitize_text_field( wp_unslash( $_POST['all_the_things_user_access_override'] ) );
+
+	if ( $enabled ) {
+		if ( ! isset( $map[ $host ] ) || ! is_array( $map[ $host ] ) ) {
+			$map[ $host ] = array();
+		}
+		$map[ $host ][ $user_id ] = true;
+	} elseif ( isset( $map[ $host ][ $user_id ] ) ) {
+		unset( $map[ $host ][ $user_id ] );
+		if ( empty( $map[ $host ] ) ) {
+			unset( $map[ $host ] );
+		}
+	}
+
+	return $map;
+}
+
+/**
  * Prevent creating all_the_things_for_domain when still at default.
  *
  * @param mixed $value     New value.
@@ -166,7 +232,7 @@ function aqua_patterns_render_settings_page() {
 							value="logged_in"
 							<?php checked( $settings['access'], 'logged_in' ); ?>
 						/>
-						<?php esc_html_e( 'Enable pattern access for logged-in users only', 'aqua-pattern-library' ); ?>
+						<?php esc_html_e( 'Enable pattern access for all logged-in users', 'aqua-pattern-library' ); ?>
 					</label>
 				</p>
 				<p>
@@ -178,6 +244,17 @@ function aqua_patterns_render_settings_page() {
 							<?php checked( $settings['access'], 'public' ); ?>
 						/>
 						<?php esc_html_e( 'Enable public pattern access for all site visitors', 'aqua-pattern-library' ); ?>
+					</label>
+				</p>
+				<p>
+					<label>
+						<input
+							type="checkbox"
+							name="all_the_things_user_access_override"
+							value="1"
+							<?php checked( aqua_patterns_current_user_has_access_override() ); ?>
+						/>
+						<?php esc_html_e( 'Always allow my user to access patterns when logged in.', 'aqua-pattern-library' ); ?>
 					</label>
 				</p>
 			</fieldset>
@@ -212,6 +289,7 @@ function aqua_patterns_render_settings_page() {
 			</fieldset>
 
 			<input type="hidden" name="all_the_things_for_domain" value="1" />
+			<input type="hidden" name="all_the_things_for_user" value="1" />
 			<?php submit_button(); ?>
 		</form>
 

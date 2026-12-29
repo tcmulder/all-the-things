@@ -214,6 +214,46 @@ function aqua_patterns_render_settings_page() {
 			<input type="hidden" name="all_the_things_for_domain" value="1" />
 			<?php submit_button(); ?>
 		</form>
+
+		<h2><?php esc_html_e( 'Plugin Updates', 'aqua-pattern-library' ); ?></h2>
+		<form method="post" action="">
+			<?php wp_nonce_field( 'aqua_patterns_check_updates' ); ?>
+			<?php
+			submit_button(
+				esc_attr__( 'Re-check for available updates', 'aqua-pattern-library' ),
+				'secondary',
+				'aqua_patterns_check_updates',
+				false
+			);
+			?>
+		</form>
 	</div>
 	<?php
 }
+
+/**
+ * Handle the Check for updates button.
+ */
+function aqua_patterns_handle_check_updates() {
+	if ( ! isset( $_POST['aqua_patterns_check_updates'] ) ) {
+		return;
+	}
+
+	if ( ! current_user_can( 'manage_options' ) ) {
+		wp_die( esc_html__( 'You do not have permission to check for updates.', 'aqua-pattern-library' ) );
+	}
+
+	check_admin_referer( 'aqua_patterns_check_updates' );
+
+	delete_transient( basename( untrailingslashit( AQUA_PATTERNS_PLUGIN_DIR ) ) . '_custom_upd' );
+
+	wp_safe_redirect(
+		add_query_arg(
+			's',
+			'Pattern Library',
+			admin_url( 'plugins.php' )
+		)
+	);
+	exit;
+}
+add_action( 'admin_init', 'aqua_patterns_handle_check_updates' );
